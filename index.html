@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; connect-src https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com; worker-src blob:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>LeadHunter synthetic model test</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; background: #f3f6fb; color: #18243a; }
+    body { margin: 0; }
+    main { max-width: 38rem; margin: auto; padding: 1.5rem 1rem 3rem; }
+    section { background: white; border: 1px solid #d6dfed; border-radius: 1rem; padding: 1.25rem; }
+    h1 { font-size: 1.7rem; margin: .25rem 0 .75rem; }
+    p { line-height: 1.5; }
+    button { border: 0; border-radius: .6rem; padding: .8rem 1rem; background: #2252bc; color: white; font: inherit; font-weight: 650; cursor: pointer; }
+    button:disabled { opacity: .6; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; background: #edf2fb; border-radius: .6rem; padding: .8rem; }
+    .note { color: #465877; font-size: .92rem; }
+  </style>
+</head>
+<body>
+<main>
+  <section>
+    <h1>Phone model test</h1>
+    <p>Use Safari on Wi-Fi. This test generates an email using only a built-in fictional example. Do not enter real names, customer details, or private information.</p>
+    <p>When you tap Start, the model weights download 868,547,584 bytes (about 868.5 MB). Tokenizer and runtime files add approximately 20.2 MB, plus page/network overhead and possible retries. Browser storage and memory can require more; 2 GB free does not guarantee success. Close the tab to stop.</p>
+    <p class="note">This temporary page is public on GitHub Pages. Runtime files come from jsDelivr and GitHub, and model files from Hugging Face. These services receive normal connection information. Your test prompt and generated draft stay on your device; results are not automatically submitted.</p>
+    <button id="run" type="button">Start model download and test</button>
+    <pre id="result" aria-live="polite">Not started.</pre>
+    <p class="note">This is an experimental compatibility test, not a finished feature. Generated drafts may invent facts. A successful test does not establish support for other devices.</p>
+  </section>
+</main>
+<script type="module">
+"use strict";
+const button = document.querySelector("#run");
+const output = document.querySelector("#result");
+button.addEventListener("click", async () => {
+  button.disabled = true;
+  const started = performance.now();
+  let engine;
+  try {
+    if (!window.isSecureContext || !navigator.gpu || !await navigator.gpu.requestAdapter()) {
+      throw new Error("WebGPU is not available in this browser.");
+    }
+    output.textContent = "Loading the test runtime...";
+    const { CreateMLCEngine, prebuiltAppConfig } = await import("https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.89/lib/index.js");
+    const id = "Qwen2.5-1.5B-Instruct-q4f16_1-MLC";
+    const base = prebuiltAppConfig.model_list.find((item) => item.model_id === id);
+    if (!base) throw new Error("The pinned model configuration is missing.");
+    const appConfig = {
+      model_list: [{
+        ...base,
+        model: "https://huggingface.co/mlc-ai/Qwen2.5-1.5B-Instruct-q4f16_1-MLC/resolve/9bd564b064631febf14deadcac492efb761d60c3/",
+        model_lib: "https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/b8abdcc3cf23f1ad9ad72c865377d246961ffdc4/web-llm-models/v0_2_87/base/Qwen2-1.5B-Instruct-q4f16_1_cs1k-webgpu.wasm",
+      }],
+    };
+    engine = await CreateMLCEngine(id, {
+      appConfig,
+      initProgressCallback: (progress) => { output.textContent = `Loading model: ${progress.text}`; },
+    });
+    output.textContent = "Model loaded. Generating a synthetic draft...";
+    const result = await engine.chat.completions.create({
+      messages: [
+        { role: "system", content: "Write a short professional first-contact email. Use only facts supplied below. Do not invent services, relationships, personal details, or customer achievements. Do not add a signature. Return only the email." },
+        { role: "user", content: "Sender sells accounting software. Recipient: Blue Bird Bakery. Ask if they are open to discussing bookkeeping needs." },
+      ],
+      max_tokens: 200,
+      temperature: 0.2,
+    });
+    output.textContent = `Finished in ${Math.round((performance.now() - started) / 1000)} seconds.\nFinish reason: ${result.choices[0]?.finish_reason ?? "unknown"}\n\n${result.choices[0]?.message?.content || "No text returned."}`;
+  } catch (error) {
+    output.textContent = `Test failed after ${Math.round((performance.now() - started) / 1000)} seconds: ${error instanceof Error ? error.message : "unknown error"}`;
+  } finally {
+    if (engine) await engine.unload();
+    button.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
